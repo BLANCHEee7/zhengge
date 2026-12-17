@@ -1,0 +1,145 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>正格</title>
+<style>body{font:16px system-ui;margin:20px auto;padding:0 14px;max-width:780px;color:#193f39;background:#f3f8f6}button{font:inherit;padding:12px;border:0;border-radius:10px;background:#daece6;color:inherit}.btn-primary{background:#06675c;color:white}.btn-block,input[type=range]{width:100%}input[type=range]{display:block;accent-color:#06675c;height:32px}.viz-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}#msg,#result{margin-top:12px}</style>
+<div id="zg-photo">
+<div style="color:#086858;font-size:30px;margin-top:35px">⊞</div>
+<h3>正格 · 陈列照片校正</h3>
+<small id="offline">正在准备离线使用…</small>
+<div class="text-small" style="margin:8px 0">自动校正 · 手动微调 · 原尺寸保存</div>
+<button type="button" class="btn btn-primary btn-block" id="choose">＋ 选择照片</button>
+<p style="font-size:13px;color:#45645b">照片只在本机处理，不会上传。校正后可长按结果图保存。</p>
+<input type="file" hidden aria-label="选择照片" accept="image/*" id="pick">
+<div id="msg" aria-live="polite"></div>
+<section hidden id="editor">
+<canvas id="screen" style="display:block;width:100%;max-height:460px;object-fit:contain;margin:10px auto" aria-label="校正预览"></canvas>
+<div class="viz-row">
+<button class="btn btn-primary" id="counter">前台照片微调</button>
+<button class="btn" id="auto">自动校正</button>
+<button class="btn" id="before">看原图</button>
+<button class="btn" id="reset">还原</button>
+<label class="form-check"><input class="form-check-input" type="checkbox" id="grid"><span class="form-check-label">网格</span></label>
+</div>
+<div id="sliders" style="display:grid;gap:8px;margin:12px 0"></div>
+<button class="btn btn-primary btn-block" id="save">生成原尺寸图片</button>
+<div id="result" hidden><div class="text-small">校正结果 · 长按图片保存</div><img alt="校正后的照片" id="out" style="width:100%;-webkit-touch-callout:default"></div>
+</section>
+</div>
+<script>
+(()=>{
+const root=document.getElementById('zg-photo'),el=id=>root.querySelector('#'+id),canvas=()=>document.createElement('canvas'),view=el('screen')
+let src,small,original=false,settings=[],ranges=[],seq=0
+const clamp=(x,m)=>Math.max(-m,Math.min(x,m))
+function restore(s){el('grid').checked=s?.privateContent?.grid??false}
+restore(window.openai?.widgetState)
+window.addEventListener('openai:set_globals',e=>{if(e.detail?.globals?.widgetState){restore(e.detail.globals.widgetState);if(src)draw()}})
+el('grid').onchange=()=>{draw();window.openai?.setWidgetState?.({privateContent:{grid:el('grid').checked},modelContent:null})?.catch(()=>{})}
+for(let [i,title] of ['旋转','左右透视','上下透视','竖线倾斜'].entries()){
+let label=document.createElement('label'),r=document.createElement('input'),o=document.createElement('output')
+label.className='form-label';o.className='tabular-nums';r.type='range';r.className='form-range';r.max=[20,30,30,12][i];r.min=-r.max;r.step=i===0||i===3?.05:.1
+label.append(title+'　',o,r);el('sliders').append(label);ranges.push([r,o])
+r.oninput=()=>{el("msg").textContent="手动微调";settings[i]=+r.value;refresh()}
+}
+function refresh(){
+original=false;el('result').hidden=true
+ranges.forEach(([r,o],i)=>{r.value=settings[i];settings[i]=+r.value;o.value=r.value+([0,3].includes(i)?'°':'%')})
+draw()
+}
+function scaled(im,max){
+let t=canvas(),k=Math.min(1,max/Math.max(im.width,im.height))
+t.width=Math.max(2,Math.round(im.width*k));t.height=Math.max(2,Math.round(im.height*k))
+let c=t.getContext('2d',{willReadFrequently:true});c.drawImage(im,0,0,t.width,t.height);return t
+}
+function pixels(t){return t.getContext('2d').getImageData(0,0,t.width,t.height)}
+el('choose').onclick=()=>el('pick').click()
+el('pick').onchange=async e=>{
+let f=e.target.files[0];if(!f)return
+e.target.value="";let id=++seq;el('editor').hidden=true;el('msg').textContent='正在识别横线和竖线…'
+try{
+let im=new Image(),reader=new FileReader()
+im.src=await new Promise((ok,no)=>{reader.onload=()=>ok(reader.result);reader.onerror=no;reader.readAsDataURL(f)})
+await im.decode();if(id!==seq)return
+src=im;el("save").textContent="生成原尺寸图片 · "+im.width+" × "+im.height;small=pixels(scaled(src,900));el('editor').hidden=false;settings=[0,0,0,0];el("msg").textContent="原图 · 未调整";refresh()
+}catch{if(id===seq)el('msg').textContent='读取失败，请选择 JPG 或 PNG 照片。'}
+}
+function estimate(edges,w,h){
+let hist=new Float32Array(h+2*w+4),peaks=[]
+for(let j=-70;j<=70;j++){
+let a=Math.tan(j*Math.PI/720);hist.fill(0)
+for(let [x,y,m] of edges){let z=y-a*x+w+h/2,i=Math.floor(z);hist[i]+=m*(1-z+i);hist[i+1]+=m*(z-i)}
+for(let i=1;i<h+2*w;i++)if(hist[i]>w*10&&hist[i]>=hist[i-1]&&hist[i]>hist[i+1])peaks.push({a,y:i-w-h/2,v:hist[i]})
+}
+peaks.sort((a,b)=>b.v-a.v)
+let lines=[]
+for(let p of peaks){
+if(p.v<peaks[0].v*.32||lines.length===14)break
+if(!lines.some(q=>Math.abs(p.y-q.y)<Math.max(5,h*.035)))lines.push(p)
+}
+let best=0,B=0,K=0
+for(let p of lines)for(let q of lines){
+if(p!==q&&Math.abs(p.y-q.y)<h*.24)continue
+let k=p===q?0:(p.a-q.a)/(p.y-q.y),b=p.a-k*p.y
+if(Math.abs(k*w)>.5)continue
+let score=lines.reduce((s,l)=>s+l.v**2*Math.max(0,1-((l.a-b-k*l.y)/.016)**2),0)/(1+.7*Math.abs(k*w))
+if(score>best){best=score;B=b;K=k}
+}
+return [B,-K*w*50,lines.length]
+}
+function auto(){
+let {width:w,height:h,data:d}=pixels(scaled(src,620)),g=new Float32Array(w*h),H=[],V=[]
+for(let i=0;i<g.length;i++)g[i]=(d[4*i]+2*d[4*i+1]+d[4*i+2])/4
+for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+let i=y*w+x,a=Math.abs(g[i+1]-g[i-1]),b=Math.abs(g[i+w]-g[i-w])
+if(b>25&&b>1.7*a)H.push([x-w/2,y-h/2,Math.min(100,b)])
+if(a>25&&a>1.7*b)V.push([y-h/2,x-w/2,Math.min(100,a)])
+}
+let [a,p,n]=estimate(H,w,h),[b,q,m]=estimate(V,h,w)
+if(!n)a=-b;if(!m)b=-a
+let proposed=[clamp(-Math.atan(a)*180/Math.PI,.55),clamp(p,.65),clamp(q,.65),clamp(-Math.atan(b+a)*180/Math.PI,.3)]
+if(n<2||m<2||Math.abs(a+b)>.06)proposed=[0,0,0,0]
+for(let i=20;i>=0;i--){settings=proposed.map((x,j)=>Math.round(x*i/20*([0,3].includes(j)?20:10))/([0,3].includes(j)?20:10));if(warp(small,null)<=1.018)break}
+el('msg').textContent=settings.some(Boolean)?'已轻微校正 · 可继续微调':'保留原图 · 可手动微调'
+refresh()
+}
+function warp(img,t){
+let {width:w,height:h,data:d}=img,[r,p,q,s]=settings
+let a=-Math.tan(r*Math.PI/180),b=-a-Math.tan(s*Math.PI/180)
+p/=100;q/=100
+let k=1
+for(let x of [-1,1])for(let y of [-1,1])k=Math.max(k,Math.max(Math.abs(x+b*y*h/w),Math.abs(y+a*x*w/h))-p*x-q*y)
+if(!t)return k; t.width=w;t.height=h
+let c=t.getContext('2d'),o=c.createImageData(t.width,t.height)
+for(let j=0,z=0;j<t.height;j++)for(let i=0;i<t.width;i++,z+=4){
+let u=(i+.5-w/2)/k,v=(j+.5-h/2)/k,f=1+2*p*u/w+2*q*v/h
+let x=Math.max(0,Math.min(w-1.00001,(u+b*v)/f+(w-1)/2)),y=Math.max(0,Math.min(h-1.00001,(v+a*u)/f+(h-1)/2))
+let l=x|0,m=y|0,I=4*(m*w+l);x-=l;y-=m
+for(let n=0;n<4;n++,I++)o.data[z+n]=(1-y)*((1-x)*d[I]+x*d[I+4])+y*((1-x)*d[I+4*w]+x*d[I+4*w+4])
+}
+c.putImageData(o,0,0)
+}
+function draw(){
+let c=view.getContext('2d')
+if(original){view.width=small.width;view.height=small.height;c.putImageData(small,0,0)}else warp(small,view)
+el('before').textContent=original?'看效果':'看原图'
+if(el('grid').checked){
+c.beginPath()
+for(let i=1;i<8;i++){let x=view.width*i/8,y=view.height*i/8;c.moveTo(x,0);c.lineTo(x,view.height);c.moveTo(0,y);c.lineTo(view.width,y)}
+c.globalCompositeOperation='difference';c.strokeStyle='white';c.globalAlpha=.7;c.lineWidth=1.5;c.stroke()
+}
+}
+el('auto').onclick=auto
+el('counter').onclick=()=>{
+settings=[.25,-1.3,1.8,.15]
+el('msg').textContent='前台预设 · 按原图台面和柜边估算'
+refresh()
+}
+el('reset').onclick=()=>{settings=[0,0,0,0];el('msg').textContent='已还原';refresh()}
+el('before').onclick=()=>{original=!original;draw()}
+el('save').onclick=()=>{
+original=false;draw()
+try{let url=src.src;if(settings.some(Boolean)){if(Math.min(src.width,src.height)<2)throw Error();let t=canvas(),input=scaled(src,Infinity),data=pixels(input);input.width=0;warp(data,t);url=t.toDataURL("image/png");t.width=0;if(!url.startsWith("data:image/png"))throw Error()}el("out").src=url;el("result").hidden=false}catch{el("msg").textContent="设备无法按原尺寸导出，已停止处理，未缩小照片。"}
+}
+})()
+</script>
+<script>
+(async()=>{let status=document.getElementById("offline");try{await navigator.serviceWorker.register("./sw.js");await Promise.race([navigator.serviceWorker.ready,new Promise((_,fail)=>setTimeout(fail,15000))]);if(!await caches.match(new URL("./",location.href).href))throw Error();status.textContent="已可离线使用 · 请用同一浏览器收藏此页"}catch{status.textContent="离线保存未完成，请保持页面打开"}})()
+</script>
+</html>
