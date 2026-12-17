@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f4f6f3">
+<title>正格 · 陈列照片校正</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{--ink:#153c36;--green:#006855;--soft:#e8f2ee;--muted:#506c64;--paper:#fff;--border:#d8e3dd}
+body{margin:0;background:#f4f6f3;color:var(--ink);font:15px/1.55 system-ui,-apple-system,'PingFang SC',sans-serif}
+main{width:min(100%,760px);padding:18px clamp(12px,3.5vw,24px) calc(20px + env(safe-area-inset-bottom));margin:auto}
+header,.row,.brand,.tools,.pair{display:flex;align-items:center;gap:10px}
+header,.row{justify-content:space-between}
+.brand{font-size:22px;letter-spacing:.06em;font-weight:750}
+header{margin-bottom:16px;min-height:44px}
+button,summary,a{cursor:pointer;touch-action:manipulation}
+button,a{font:inherit;font-weight:600;color:var(--green);background:var(--soft);border:0;min-height:44px;border-radius:12px;padding:9px 14px;text-decoration:none;text-align:center}
+button:active,a:active{opacity:.75}
+button:disabled{opacity:.65}
+.primary{background:var(--green);color:white;width:100%;min-height:52px;font-size:16px}
+button[aria-pressed=true]{background:#cdece1;box-shadow:inset 0 0 0 1px var(--green)}
+.panel{background:var(--paper);padding:clamp(12px,3vw,20px);border-radius:20px;border:1px solid var(--border)}
+#intro{text-align:center;padding:clamp(18px,6vw,42px)}
+#intro svg{max-width:360px;width:100%;display:block;margin:4px auto 18px}
+h1{font-size:clamp(23px,4vw,30px);margin:0;letter-spacing:.02em}
+#intro p{margin:8px auto 24px;color:var(--muted);max-width:24em}
+#choose{max-width:390px}
+small,footer,#tip,#msg,#reason,.hint{font-size:13px;color:var(--muted)}
+footer{margin:18px 0;text-align:center}
+#loading,#error{margin:8px 0;text-align:center}
+#error{color:#962e16}
+#sceneName{font-size:17px}
+#sceneToggle{font-size:14px;flex-shrink:0}
+#sceneMenu{margin-top:10px}
+#scene{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}
+#scene button{font-size:14px;padding:8px 1px}
+#tip,#reason,#msg{margin:3px 0 0}
+#stage{position:relative;overflow:hidden;border-radius:12px;background:#e7ede9;margin:12px 0 0;display:grid;place-items:center}
+#screen{display:block;width:100%;max-height:min(50svh,460px);object-fit:contain}
+#tag{position:absolute;top:10px;left:10px;font-size:12px;letter-spacing:.06em;border-radius:6px;padding:3px 9px;color:white;background:#132621cb}
+.tools{gap:8px;justify-content:space-between;margin-top:8px;flex-wrap:wrap}
+.tools button,.tools label{padding:6px 10px;min-height:42px;font-size:14px}
+.tools label{display:flex;align-items:center;gap:6px}
+.tools #reset{background:transparent;padding:5px;color:var(--muted)}
+input{margin:0;accent-color:var(--green)}
+input[type=checkbox]{width:17px;height:17px}
+input[type=range]{display:block;width:100%;height:35px;cursor:pointer}
+#strengthBox,details{border-top:1px solid var(--border);margin-top:10px;padding-top:12px}
+output{float:right;color:var(--green);font-weight:600;font-variant-numeric:tabular-nums}
+details{margin:6px 0 12px;padding:0}
+summary{min-height:47px;line-height:47px;color:var(--green);font-weight:600}
+#sliders{display:grid;gap:12px;margin:4px 0 12px}
+#sliders label{font-size:14px}
+.pair button{min-width:42px;padding:6px}
+#counter{font-size:13px}
+#result{margin:18px auto 0;scroll-margin-top:10px}
+#out{width:100%;display:block;margin:10px 0;border-radius:10px;-webkit-touch-callout:default}
+#save{font-variant-numeric:tabular-nums}
+#download{display:inline-block}
+#offline{display:block;margin-top:3px}
+@media(max-width:365px){.tools,.pair{gap:3px}.tools button,.tools label{padding:6px}.primary{font-size:14px}#sceneName{font-size:15px}}
+</style>
+</head>
+<body>
+<main id="zg-photo">
+<header>
+<div class="brand"><svg width="31" height="31" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#006855"/><path d="M7 13V8h6m6 0h6v5m0 6v5h-6m-6 0H7v-5M10 16h12" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="16" r="3" fill="#ffcb77"/></svg>正格</div>
+<button id="replace" hidden>换照片</button>
+<small id="sub">陈列照片校正</small>
+</header>
+<input type="file" hidden aria-label="选择照片" accept="image/*" id="pick">
+<section class="panel" id="intro">
+<svg viewBox="0 0 320 182" aria-hidden="true" fill="none">
+<rect x="24" y="6" width="272" height="169" rx="18" fill="#e8f3ed"/>
+<path d="M73 27h174v128H73z" fill="#fafffa"/>
+<g stroke="#327265" stroke-width="2.5" stroke-linejoin="round">
+<path d="M73 155V28h174v127M73 45h174M73 62h174M181 45v110M181 96h66M181 123h66M64 155h192"/>
+<path d="M99 62v10l-14 8h28l-14-8m31-10v10l-14 8h28l-14-8" stroke-width="1.5"/>
+<path d="M91 76l-9 5-4 25 8 2 3-12v33h22V96l4 12 7-3-6-24-10-5-6 5z" fill="#91beac"/>
+<path d="M122 76l-11 5-5 31 9 2 3-13-1 36h28l-1-36 4 13 9-2-6-31-12-5-8 6z" fill="#ffce86"/>
+<path d="M131 83v53m-11-26h6m10 0h6" stroke-width="1.6"/>
+<rect x="193" y="82" width="43" height="13" rx="5" fill="#aed6c7"/><rect x="196" y="69" width="38" height="13" rx="5" fill="#d7eade"/>
+<rect x="193" y="110" width="39" height="12" rx="5" fill="#ffce86"/><rect x="196" y="141" width="37" height="13" rx="4" fill="#91beac"/>
+</g>
+<path d="M10 45h300M10 155h300M73 2v178M247 2v178" stroke="#067764" stroke-dasharray="4 4"/>
+<g stroke="#086858" stroke-width="3" stroke-linecap="round"><path d="M37 42V23h19m208 0h19v19M37 139v19h19m208 0h19v-19"/></g>
+</svg>
+<h1>拍完陈列，自动找平</h1>
+<p>选照片后自动判断场景，轻微校正。<br>随时可以换场景或手动微调。</p>
+<button class="primary" id="choose">＋ 选择照片</button>
+</section>
+<div id="loading" role="status" hidden>正在识别陈列场景…</div>
+<div id="error" role="alert" hidden></div>
+<section id="editor" class="panel" hidden>
+<div class="row">
+  <div><small id="sceneSource">智能识别</small><br><strong id="sceneName"></strong></div>
+  <button id="sceneToggle" aria-expanded="false" aria-controls="sceneMenu">换场景 ▾</button>
+</div>
+<div id="sceneMenu" hidden>
+<div id="scene" role="group" aria-label="重新选择场景">
+<button data-mode="wall">墙面陈列</button><button data-mode="island">中岛货架</button><button data-mode="stand">模特展台</button>
+<button data-mode="room">店铺全景</button><button data-mode="window">橱窗入口</button><button data-mode="shelf">叠装配件</button>
+</div>
+<button id="auto">恢复智能识别</button>
+<div id="tip">切换场景会从原图重新校正，清除当前微调。</div>
+</div>
+<div id="stage"><canvas id="screen" aria-label="照片预览"></canvas><span id="tag">原图</span></div>
+<div class="tools">
+<button id="before">看原图</button>
+<label><input type="checkbox" id="grid">网格</label>
+<button id="reset">还原原图</button>
+</div>
+<div id="strengthBox"><label>校正强度 <output id="pct">70%</output><input id="strength" type="range" min="0" max="100" value="70"></label></div>
+<div id="msg" aria-live="polite"></div>
+<details id="manual"><summary>手动微调</summary>
+<div id="sliders"></div>
+<button id="counter">使用前台照片预设</button>
+</details>
+<button class="primary" id="save">生成原尺寸图片</button>
+</section>
+<section id="result" class="panel" hidden>
+<div class="row"><strong>校正结果</strong><a id="download" download>下载图片</a></div>
+<img alt="原尺寸照片" id="out"><small>手机可长按图片保存。网格和提示不会出现在图片里。</small>
+</section>
+<footer>照片仅在本机处理，不上传。保留原图像素宽高。<span id="offline"></span></footer>
+</main>
+<script src="./scene.js?v=4"></script>
+<script>
+(()=>{
+const el=id=>document.getElementById(id)
+const canvas=()=>document.createElement('canvas'),view=el('screen')
+const modes=Array.from(el('scene').children)
+const titles=Object.fromEntries(modes.map(b=>[b.dataset.mode,b.textContent]))
+const tips={
+ wall:'参考柜边、挂杆和层板。',island:'参考中下部货架和底座，保留纵深。',stand:'按中央展台底边轻微旋转，保留模特比例。',
+ room:'参考建筑横梁和立柱。',window:'参考两侧门框和上方横梁。',shelf:'按层板长边轻微旋转，保留商品比例。',
+ general:'场景不确定，仅参考方向一致的长线。'
+}
+let src,small,model,file,sourceURL,resultURL,original=false,seq=0
+let settings=[0,0,0,0],base=[0,0,0,0],trim=[0,0,0,0],mode='general'
+const ranges=[]
+const steps=[.05,.1,.1,.05],limits=[20,30,30,12]
+const round=(n,i)=>Number((Math.round(n/steps[i])*steps[i]).toFixed(2))
+const zeros=()=>[0,0,0,0]
+function menu(open){
+ el('sceneMenu').hidden=!open
+ el('sceneToggle').setAttribute('aria-expanded',String(open))
+ el('sceneToggle').textContent=open?'收起 ▴':'换场景 ▾'
+}
+function discard(){
+ el('result').hidden=true
+ el('out').removeAttribute('src')
+ el('download').removeAttribute('href')
+ if(resultURL) URL.revokeObjectURL(resultURL)
+ resultURL=null
+}
+function refresh(){
+ original=false
+ discard()
+ ranges.forEach(([r,o],i)=>{
+   r.value=round(settings[i],i)
+   settings[i]=+r.value
+   o.value=r.value+([0,3].includes(i)?'°':'%')
+ })
+ el('before').disabled=!settings.some(Boolean)
+ draw()
+}
+function mix(){
+ const f=el('strength').value/100
+ el('pct').value=el('strength').value+'%'
+ settings=base.map((v,i)=>v*f+trim[i])
+ refresh()
+ el('msg').textContent=trim.some(Boolean)?'已保留手动微调。强度只影响自动校正。':
+   !base.some(Boolean)?(mode==='general'?'没有足够的参照线，已保留原图。可换场景或手动调节。':'未发现需校正的可靠偏差，已保留原图。'):
+   settings.some(Boolean)?tips[mode]:'当前为原图。'
+}
+function applyMode(key,smart=false){
+ mode=key
+ menu(false)
+ trim=zeros()
+ const proposed=model.suggest(key)
+ const maxZoom={general:1.015,wall:1.045,island:1.028,stand:1.02,room:1.03,window:1.04,shelf:1.03}[key]
+ for(let i=40;i>=0;i--){
+   settings=proposed.map((v,j)=>round(v*i/40,j))
+   if(warp(small,null)<=maxZoom)break
+ }
+ base=settings.slice()
+ el('strengthBox').hidden=!base.some(Boolean)
+ if(!+el('strength').value)el('strength').value=70
+ el('sceneSource').textContent=smart?(key==='general'?'智能识别 · 场景不确定':'智能识别'):'手动选择'
+ el('sceneName').textContent=titles[key]||'通用找平'
+ modes.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===key)))
+ mix()
+}
+el('sceneToggle').onclick=()=>menu(el('sceneMenu').hidden)
+modes.forEach(button=>button.onclick=()=>applyMode(button.dataset.mode))
+el('auto').onclick=()=>applyMode(model.choice,true)
+el('strength').oninput=mix
+el('grid').onchange=()=>draw()
+for(const [i,title] of ['旋转','左右透视','上下透视','竖线倾斜'].entries()){
+ const field=document.createElement('div'),label=document.createElement('label'),r=document.createElement('input'),o=document.createElement('output'),pair=document.createElement('div')
+ r.type='range';r.id='adjust'+i;r.max=limits[i];r.min=-limits[i];r.step=steps[i]
+ label.htmlFor=r.id;label.append(title,o)
+ pair.className='pair'
+ function step(sign){
+  const button=document.createElement('button')
+  button.textContent=sign>0?'＋':'−'
+  button.setAttribute('aria-label',title+(sign>0?'增加':'减少'))
+  button.onclick=()=>{r.value=round(+r.value+steps[i]*sign,i);r.oninput()}
+  return button
+ }
+ pair.append(step(-1),r,step(1))
+ field.append(label,pair);el('sliders').append(field);ranges.push([r,o])
+ r.oninput=()=>{
+  settings[i]=+r.value
+  trim[i]=settings[i]-base[i]*el('strength').value/100
+  el('msg').textContent='已手动微调。'
+  if(el('sceneSource').textContent==='已还原'){el('sceneSource').textContent='手动调整';el('sceneName').textContent='自定义'}
+  refresh()
+ }
+}
+function scaled(im,max){
+ const t=canvas(),k=Math.min(1,max/Math.max(im.width,im.height))
+ t.width=Math.max(2,Math.round(im.width*k));t.height=Math.max(2,Math.round(im.height*k))
+ t.getContext('2d',{willReadFrequently:true}).drawImage(im,0,0,t.width,t.height)
+ return t
+}
+function pixels(t){return t.getContext('2d').getImageData(0,0,t.width,t.height)}
+el('choose').onclick=el('replace').onclick=()=>el('pick').click()
+el('pick').onchange=async e=>{
+ const next=e.target.files[0];if(!next)return
+ e.target.value=''
+ const id=++seq,url=URL.createObjectURL(next)
+ el('loading').hidden=false;el('error').hidden=true
+ el('intro').hidden=el('editor').hidden=true
+ el('replace').hidden=false;el('sub').hidden=true
+ el('manual').open=false;el('save').disabled=false;discard()
+ try{
+   const im=new Image()
+   im.src=url
+   await im.decode()
+   if(id!==seq){URL.revokeObjectURL(url);return}
+   if(Math.min(im.width,im.height)<2)throw Error('too small')
+   small=pixels(scaled(im,960))
+   if(sourceURL)URL.revokeObjectURL(sourceURL)
+   file=next;src=im;sourceURL=url
+   el('strength').value=70
+   el('save').textContent='生成原尺寸图片 · '+im.width+' × '+im.height
+   let failed=false
+   try{model=analyseDisplay(pixels(scaled(src,640)))}
+   catch{failed=true;model={choice:'general',suggest:zeros}}
+   el('editor').hidden=false
+   applyMode(model.choice,true)
+   if(failed)el('msg').textContent='自动分析未完成，可展开手动微调。'
+ }catch{
+   URL.revokeObjectURL(url)
+   if(id===seq){
+     el('editor').hidden=true;el('intro').hidden=false;el('replace').hidden=true
+     el('error').textContent='读取失败，请选择浏览器支持的 JPG 或 PNG 照片。'
+     el('error').hidden=false
+   }
+ }finally{if(id===seq)el('loading').hidden=true}
+}
+function warp(img,t){
+let {width:w,height:h,data:d}=img,[r,p,q,s]=settings
+let a=-Math.tan(r*Math.PI/180),b=-a-Math.tan(s*Math.PI/180)
+p/=100;q/=100
+let k=1
+for(let x of [-1,1])for(let y of [-1,1])k=Math.max(k,Math.max(Math.abs(x+b*y*h/w),Math.abs(y+a*x*w/h))-p*x-q*y)
+if(!t)return k; t.width=w;t.height=h
+let c=t.getContext('2d'),o=c.createImageData(t.width,t.height)
+for(let j=0,z=0;j<t.height;j++)for(let i=0;i<t.width;i++,z+=4){
+let u=(i+.5-w/2)/k,v=(j+.5-h/2)/k,f=1+2*p*u/w+2*q*v/h
+let x=Math.max(0,Math.min(w-1.00001,(u+b*v)/f+(w-1)/2)),y=Math.max(0,Math.min(h-1.00001,(v+a*u)/f+(h-1)/2))
+let l=x|0,m=y|0,I=4*(m*w+l);x-=l;y-=m
+for(let n=0;n<4;n++,I++)o.data[z+n]=(1-y)*((1-x)*d[I]+x*d[I+4])+y*((1-x)*d[I+4*w]+x*d[I+4*w+4])
+}
+c.putImageData(o,0,0)
+}
+function draw(){
+let c=view.getContext('2d')
+if(original){view.width=small.width;view.height=small.height;c.putImageData(small,0,0)}else warp(small,view)
+el('before').textContent=original?'看效果':'看原图'
+el('tag').textContent=original||!settings.some(Boolean)?'原图':'校正预览'
+if(el('grid').checked){
+c.beginPath()
+for(let i=1;i<8;i++){let x=view.width*i/8,y=view.height*i/8;c.moveTo(x,0);c.lineTo(x,view.height);c.moveTo(0,y);c.lineTo(view.width,y)}
+c.globalCompositeOperation='difference';c.strokeStyle='white';c.globalAlpha=.7;c.lineWidth=1.5;c.stroke()
+}
+}
+function direct(preset){
+ menu(false)
+ base=zeros();trim=zeros();settings=preset?[.25,-1.3,1.8,.15]:zeros()
+ el('strengthBox').hidden=true
+ el('sceneSource').textContent=preset?'手动预设':'已还原'
+ el('sceneName').textContent=preset?'前台照片':'原图'
+ modes.forEach(b=>b.setAttribute('aria-pressed','false'))
+ el('msg').textContent=preset?'按前台台面与柜边校正，可继续微调。':'点「换场景」可恢复智能识别。'
+ refresh()
+}
+el('counter').onclick=()=>direct(true)
+el('reset').onclick=()=>direct(false)
+el('before').onclick=()=>{original=!original;draw()}
+el('save').onclick=async()=>{
+ const id=seq,button=el('save'),title=button.textContent
+ const applied=settings.slice(),changed=applied.some(Boolean)
+ original=false;draw();discard()
+ button.disabled=true;button.textContent='正在生成…'
+ let t
+ try{
+   await new Promise(done=>setTimeout(done,30))
+   if(id!==seq||settings.some((v,i)=>v!==applied[i]))return
+   let blob=file
+   if(changed){
+     const input=scaled(src,Infinity)
+     const data=pixels(input)
+     input.width=0
+     t=canvas();warp(data,t)
+     blob=await new Promise(resolve=>t.toBlob(resolve,'image/png'))
+     if(!blob)throw Error('export failed')
+   }
+   if(id!==seq||settings.some((v,i)=>v!==applied[i]))return
+   resultURL=URL.createObjectURL(blob)
+   el('out').src=resultURL
+   el('download').href=resultURL
+   el('download').download=changed?file.name.replace(/\.[^.]+$/,'')+'-正格.png':file.name
+   el('result').hidden=false
+   el('result').querySelector('strong').textContent=changed?'校正结果':'原图 · 未调整'
+   el('result').scrollIntoView({behavior:'smooth',block:'start'})
+ }catch{
+   if(id===seq)el('msg').textContent='设备无法按原尺寸导出，已停止处理，未缩小照片。'
+ }finally{if(t)t.width=0;if(id===seq){button.disabled=false;button.textContent=title}}
+}
+})()
+</script>
+<script>
+(async()=>{
+ const status=document.getElementById('offline')
+ if(!('serviceWorker' in navigator))return
+ try{
+   await navigator.serviceWorker.register('./sw.js?v=4',{updateViaCache:'none'})
+   for(let i=0;i<60;i++){
+     if(await caches.match(new URL('./smart.html',location.href).href,{cacheName:'zhengge-offline-v4'})){
+       status.textContent='已可离线使用';return
+     }
+     await new Promise(resolve=>setTimeout(resolve,250))
+   }
+ }catch{}
+ status.textContent='离线缓存不可用，本次可在线使用。'
+})()
+</script>
+</body>
+</html>
