@@ -1,24 +1,46 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>正格</title>
 <style>body{font:16px system-ui;margin:20px auto;padding:0 14px;max-width:780px;color:#193f39;background:#f3f8f6}button{font:inherit;padding:12px;border:0;border-radius:10px;background:#daece6;color:inherit}.btn-primary{background:#06675c;color:white}.btn-block,input[type=range]{width:100%}input[type=range]{display:block;accent-color:#06675c;height:32px}.viz-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}#msg,#result{margin-top:12px}</style>
 <div id="zg-photo">
-<div style="color:#086858;font-size:30px;margin-top:35px">⊞</div>
+<style>
+body{max-width:720px;margin:14px auto;font-size:15px}
+h3{font-size:21px;margin:0 0 6px}
+small,#tip,#msg{font-size:13px;color:#43645e}
+#scene{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+button{font:inherit;cursor:pointer;padding:11px 9px;min-height:44px}
+#scene button{font-size:14px;padding:8px 1px}
+button[aria-pressed=true]{background:#086858;color:white;font-weight:600}
+#tip{margin:8px 0} #msg{min-height:20px}
+#before,#reset,#auto{flex:1;white-space:nowrap}
+details,#strengthBox{padding:10px 12px;background:white;border-radius:12px;margin:10px 0}
+summary{cursor:pointer;padding:4px}
+output{float:right;font-variant-numeric:tabular-nums}
+#screen{border-radius:8px} input{box-sizing:border-box;margin:0}
+#editor:not([hidden]){margin-top:6px}
+@media(max-width:370px){.viz-row button{font-size:13px;padding:8px 4px}#scene button{font-size:13px}}
+</style>
 <h3>正格 · 陈列照片校正</h3>
 <small id="offline">正在准备离线使用…</small>
-<div class="text-small" style="margin:8px 0">自动校正 · 手动微调 · 原尺寸保存</div>
+<div class="text-small" style="margin:8px 0">墙面 / 中岛 / 模特 / 全景　·　原尺寸保存</div>
 <button type="button" class="btn btn-primary btn-block" id="choose">＋ 选择照片</button>
 <p style="font-size:13px;color:#45645b">照片只在本机处理，不会上传。校正后可长按结果图保存。</p>
 <input type="file" hidden aria-label="选择照片" accept="image/*" id="pick">
 <div id="msg" aria-live="polite"></div>
 <section hidden id="editor">
+<div id="scene" role="group" aria-label="选择陈列模式并自动校正">
+<button>墙面陈列</button><button>中岛货架</button><button>模特展台</button><button>店铺全景</button>
+</div><div id="tip">点选场景自动校正，或展开手动微调。</div>
 <canvas id="screen" style="display:block;width:100%;max-height:460px;object-fit:contain;margin:10px auto" aria-label="校正预览"></canvas>
 <div class="viz-row">
-<button class="btn btn-primary" id="counter">前台照片微调</button>
-<button class="btn" id="auto">自动校正</button>
+
+<button class="btn btn-primary" id="auto">自动校正</button>
 <button class="btn" id="before">看原图</button>
 <button class="btn" id="reset">还原</button>
 <label class="form-check"><input class="form-check-input" type="checkbox" id="grid"><span class="form-check-label">网格</span></label>
 </div>
+<div id="strengthBox" hidden><label>自动校正强度 <output id="pct">70%</output><input id="strength" type="range" min="0" max="100" value="70"></label></div>
+<details id="manual"><summary>手动微调</summary>
 <div id="sliders" style="display:grid;gap:8px;margin:12px 0"></div>
+<button id="counter">使用前台照片预设</button></details>
 <button class="btn btn-primary btn-block" id="save">生成原尺寸图片</button>
 <div id="result" hidden><div class="text-small">校正结果 · 长按图片保存</div><img alt="校正后的照片" id="out" style="width:100%;-webkit-touch-callout:default"></div>
 </section>
@@ -26,6 +48,28 @@
 <script>
 (()=>{
 const root=document.getElementById('zg-photo'),el=id=>root.querySelector('#'+id),canvas=()=>document.createElement('canvas'),view=el('screen')
+const scenes=Array.from(el('scene').children)
+const tips=['按灯箱、挂杆和柜边校正横竖透视','优先参考中下部货架与底座，保留纵深','仅轻微旋转，优先参考中央展台底边','综合长横线和建筑立柱，保留地面纵深']
+let mode=0,base=[0,0,0,0],trim=[0,0,0,0]
+function selectMode(i){
+ mode=i
+ scenes.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)))
+ el('tip').textContent=tips[i]
+}
+scenes.forEach((button,i)=>button.onclick=()=>{selectMode(i);auto()})
+function clearAuto(){
+ base=[0,0,0,0];trim=[0,0,0,0];el('strengthBox').hidden=true
+ scenes.forEach(b=>b.setAttribute('aria-pressed','false'))
+ el('tip').textContent='点选场景自动校正，或展开手动微调。'
+}
+function mix(){
+ const f=el('strength').value/100
+ el('pct').value=el('strength').value+'%'
+ settings=base.map((v,i)=>v*f+trim[i])
+ refresh()
+ el('msg').textContent=trim.some(Boolean)?'已保留手动微调':!base.some(Boolean)?'未检测到可靠偏差，保留原图':settings.some(Boolean)?'已校正 · 可对照网格微调':'当前为原图'
+}
+el('strength').oninput=mix
 let src,small,original=false,settings=[],ranges=[],seq=0
 const clamp=(x,m)=>Math.max(-m,Math.min(x,m))
 function restore(s){el('grid').checked=s?.privateContent?.grid??false}
@@ -36,7 +80,7 @@ for(let [i,title] of ['旋转','左右透视','上下透视','竖线倾斜'].ent
 let label=document.createElement('label'),r=document.createElement('input'),o=document.createElement('output')
 label.className='form-label';o.className='tabular-nums';r.type='range';r.className='form-range';r.max=[20,30,30,12][i];r.min=-r.max;r.step=i===0||i===3?.05:.1
 label.append(title+'　',o,r);el('sliders').append(label);ranges.push([r,o])
-r.oninput=()=>{el("msg").textContent="手动微调";settings[i]=+r.value;refresh()}
+r.oninput=()=>{el("msg").textContent="手动微调";settings[i]=+r.value;trim[i]=settings[i]-base[i]*el('strength').value/100;refresh()}
 }
 function refresh(){
 original=false;el('result').hidden=true
@@ -57,13 +101,13 @@ try{
 let im=new Image(),reader=new FileReader()
 im.src=await new Promise((ok,no)=>{reader.onload=()=>ok(reader.result);reader.onerror=no;reader.readAsDataURL(f)})
 await im.decode();if(id!==seq)return
-src=im;el("save").textContent="生成原尺寸图片 · "+im.width+" × "+im.height;small=pixels(scaled(src,900));el('editor').hidden=false;settings=[0,0,0,0];el("msg").textContent="原图 · 未调整";refresh()
+src=im;clearAuto();mode=0;el('strength').value=70;el('choose').textContent='更换照片';el('out').removeAttribute('src');el("save").textContent="生成原尺寸图片 · "+im.width+" × "+im.height;small=pixels(scaled(src,900));el('editor').hidden=false;settings=[0,0,0,0];el("msg").textContent="原图 · 未调整";refresh()
 }catch{if(id===seq)el('msg').textContent='读取失败，请选择 JPG 或 PNG 照片。'}
 }
 function estimate(edges,w,h){
 let hist=new Float32Array(h+2*w+4),peaks=[]
-for(let j=-70;j<=70;j++){
-let a=Math.tan(j*Math.PI/720);hist.fill(0)
+for(let j=-80;j<=80;j++){
+let a=Math.tan(j*Math.PI/1800);hist.fill(0)
 for(let [x,y,m] of edges){let z=y-a*x+w+h/2,i=Math.floor(z);hist[i]+=m*(1-z+i);hist[i+1]+=m*(z-i)}
 for(let i=1;i<h+2*w;i++)if(hist[i]>w*10&&hist[i]>=hist[i-1]&&hist[i]>hist[i+1])peaks.push({a,y:i-w-h/2,v:hist[i]})
 }
@@ -81,23 +125,45 @@ if(Math.abs(k*w)>.5)continue
 let score=lines.reduce((s,l)=>s+l.v**2*Math.max(0,1-((l.a-b-k*l.y)/.016)**2),0)/(1+.7*Math.abs(k*w))
 if(score>best){best=score;B=b;K=k}
 }
-return [B,-K*w*50,lines.length]
+let inliers=lines.filter(l=>Math.abs(l.a-B-K*l.y)<.013)
+return [B,-K*w*50,inliers.length]
 }
 function auto(){
+selectMode(mode)
+trim=[0,0,0,0]
 let {width:w,height:h,data:d}=pixels(scaled(src,620)),g=new Float32Array(w*h),H=[],V=[]
 for(let i=0;i<g.length;i++)g[i]=(d[4*i]+2*d[4*i+1]+d[4*i+2])/4
 for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
 let i=y*w+x,a=Math.abs(g[i+1]-g[i-1]),b=Math.abs(g[i+w]-g[i-w])
-if(b>25&&b>1.7*a)H.push([x-w/2,y-h/2,Math.min(100,b)])
-if(a>25&&a>1.7*b)V.push([y-h/2,x-w/2,Math.min(100,a)])
+let X=Math.abs(x/w-.5),Y=y/h
+let wh=1,wv=1
+if(mode===0){wh=Y<.035||Y>.95?.4:1;wv=X>.15?1.2:.7}
+if(mode===1){wh=X<.4&&Y>.57?1.6:Y>.31&&X<.38?.65:.08;wv=X<.35&&Y>.42?1.6:.1}
+if(mode===2){wh=X<.24&&Y>.68?2.6:Y<.2?.35:.06;wv=0}
+if(mode===3){wh=Y>.76?.18:1;wv=X>.12?1.2:.8}
+if(b>25&&b>1.7*a)H.push([x-w/2,y-h/2,Math.min(100,b)*wh])
+if(wv&&a>25&&a>1.7*b)V.push([y-h/2,x-w/2,Math.min(100,a)*wv])
 }
 let [a,p,n]=estimate(H,w,h),[b,q,m]=estimate(V,h,w)
 if(!n)a=-b;if(!m)b=-a
-let proposed=[clamp(-Math.atan(a)*180/Math.PI,.55),clamp(p,.65),clamp(q,.65),clamp(-Math.atan(b+a)*180/Math.PI,.3)]
-if(n<2||m<2||Math.abs(a+b)>.06)proposed=[0,0,0,0]
-for(let i=20;i>=0;i--){settings=proposed.map((x,j)=>Math.round(x*i/20*([0,3].includes(j)?20:10))/([0,3].includes(j)?20:10));if(warp(small,null)<=1.018)break}
-el('msg').textContent=settings.some(Boolean)?'已轻微校正 · 可继续微调':'保留原图 · 可手动微调'
-refresh()
+// Use independent line families only when they agree on camera roll.
+let consistent=Math.abs(a+b)<.07
+let roll=n>=2?a:m>=2&&mode!==2?-b:0
+if(mode===2&&n===1&&Math.abs(a)<.022)roll=a
+if(Math.abs(roll)>.075)roll=0
+let proposed=[clamp(-Math.atan(roll)*180/Math.PI,[1.8,1.2,.85,1.4][mode]),0,0,0]
+if(consistent&&mode!==2&&n>=2&&m>=2){
+ proposed[1]=mode===0?clamp(p,2):0
+ proposed[2]=clamp(q,[2.5,.8,0,1.4][mode])
+ proposed[3]=clamp(-Math.atan(b+a)*180/Math.PI,[1.25,.45,0,.6][mode])
+}
+for(let i=40;i>=0;i--){
+ settings=proposed.map(v=>v*i/40)
+ if(warp(small,null)<=[1.045,1.028,1.02,1.03][mode])break
+}
+base=settings.map((v,i)=>Math.abs(v)<[.04,.08,.08,.04][i]?0:v)
+el('strengthBox').hidden=!base.some(Boolean)
+mix()
 }
 function warp(img,t){
 let {width:w,height:h,data:d}=img,[r,p,q,s]=settings
@@ -127,11 +193,11 @@ c.globalCompositeOperation='difference';c.strokeStyle='white';c.globalAlpha=.7;c
 }
 el('auto').onclick=auto
 el('counter').onclick=()=>{
-settings=[.25,-1.3,1.8,.15]
+clearAuto();settings=[.25,-1.3,1.8,.15]
 el('msg').textContent='前台预设 · 按原图台面和柜边估算'
 refresh()
 }
-el('reset').onclick=()=>{settings=[0,0,0,0];el('msg').textContent='已还原';refresh()}
+el('reset').onclick=()=>{clearAuto();el('strength').value=70;mode=0;settings=[0,0,0,0];el('msg').textContent='已还原';refresh()}
 el('before').onclick=()=>{original=!original;draw()}
 el('save').onclick=()=>{
 original=false;draw()

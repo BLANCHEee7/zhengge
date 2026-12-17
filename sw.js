@@ -1,7 +1,7 @@
 const home=self.registration.scope
-const name='zhengge-offline-v1'
+const name='zhengge-offline-v2'
 self.addEventListener('install',e=>e.waitUntil((async()=>{
- const r=await fetch(home,{cache:'reload'})
+ const r=await fetch(home+'?v=2',{cache:'reload'})
  if(!r.ok||!(await r.clone().text()).includes('zg-photo'))throw Error('Unavailable')
  await (await caches.open(name)).put(home,r)
  await self.skipWaiting()
