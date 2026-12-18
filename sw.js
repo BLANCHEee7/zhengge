@@ -1,5 +1,5 @@
 const home=self.registration.scope
-const name='zhengge-offline-v5'
+const name='zhengge-offline-v6'
 const camera=home+'camera.html'
 const editor=home+'smart.html'
 const engine=home+'scene.js?v=4'
@@ -10,7 +10,7 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
 })()))
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
  await self.clients.claim()
- const previous=['zhengge-offline-v1','zhengge-offline-v2','zhengge-offline-v3','zhengge-offline-v4']
+ const previous=['zhengge-offline-v1','zhengge-offline-v2','zhengge-offline-v3','zhengge-offline-v4','zhengge-offline-v5']
  await Promise.all(previous.map(key=>caches.delete(key)))
 })()))
 self.addEventListener('fetch',event=>{

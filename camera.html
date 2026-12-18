@@ -13,9 +13,18 @@ video,svg,img,#grid,#overlay{position:absolute;width:100%;height:100%;object-fit
 #note{top:auto;bottom:14px;white-space:normal;text-align:center;width:max-content;max-width:95%}
 footer{height:124px;justify-content:space-evenly;padding:0}#start,a{background:#bcf887;color:#122011;font-weight:bold;padding:16px 24px}#snap{width:66px;height:66px;background:white;outline:3px solid white;outline-offset:4px}#flip,#close{width:78px;padding:12px 0;font-size:14px}
 [hidden]{display:none!important}
-@media(orientation:landscape) and (max-height:600px){body,header,footer{flex-direction:row}header,footer{flex-direction:column;width:115px;height:100%;padding:14px 4px}main{max-width:none}#start,a{padding:12px}}
+body{margin:0;overflow:hidden}
+header{padding:0 10px}header button{padding:10px;font-size:14px}
+#turn{color:#bcf887}img{object-fit:contain;background:#101214}
+body.wide{flex-direction:row;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.wide header,.wide footer{flex-direction:column;width:106px;height:100%;padding:8px 2px;flex:none}
+.wide main{max-width:none;height:100%;min-width:0}
+.wide #start,.wide a{padding:12px}
+body.manual{position:fixed;left:50%;top:50%;width:100dvh;height:100dvw;transform:translate(-50%,-50%) rotate(90deg);padding:0 env(safe-area-inset-bottom) 0 env(safe-area-inset-top)}
+.manual video{inset:50% auto auto 50%;translate:-50% -50%}
+@media(max-height:290px) and (orientation:landscape),(max-width:340px){header b{display:none}}
 </style>
-<header><b><em>⊹</em> 平准</b><a href="./smart.html" style="padding:8px;background:none;color:white;font-size:14px">照片校正</a><button id=mode>▦　九宫格</button></header>
+<header><b><em>⊹</em> 平准</b><a href="./smart.html" style="padding:8px;background:none;color:white;font-size:14px">照片校正</a><button id=turn>横拍</button><button id=mode>▦　九宫格</button></header>
 <main id=frame>
 <svg id=scene viewBox="0 0 600 800" preserveAspectRatio="xMidYMid slice">
 <defs><linearGradient id=s x2="0" y2="1"><stop stop-color="#537893"/><stop offset=".53" stop-color="#ffcca0"/><stop offset="1" stop-color="#385569"/></linearGradient></defs>
@@ -34,6 +43,26 @@ footer{height:124px;justify-content:space-evenly;padding:0}#start,a{background:#
 <script>
 const $=s=>document.querySelector(s),video=$('video'),photo=$('img'),save=$('footer a'),mode=$('#mode'),start=$('#start'),note=$('#note'),statusBox=$('#status')
 let stream,front=false,index=0,timer
+const turn=$('#turn'),frame=$('#frame'),landscape=matchMedia('(orientation: landscape)')
+let manual=false
+function alignVideo(){
+ video.style.width=manual?frame.clientHeight+'px':'100%'
+ video.style.height=manual?frame.clientWidth+'px':'100%'
+ video.style.transform=(front?'scaleX(-1) ':'')+(manual?'rotate(-90deg)':'rotate(0deg)')
+}
+function layout(){
+ if(landscape.matches)manual=false
+ document.body.classList.toggle('manual',manual)
+ document.body.classList.toggle('wide',manual||landscape.matches)
+ turn.hidden=landscape.matches
+ turn.textContent=manual?'竖拍':'横拍'
+ alignVideo()
+}
+turn.onclick=()=>{manual=!manual;layout()}
+window.addEventListener('resize',layout)
+landscape.addEventListener('change',layout)
+new ResizeObserver(alignVideo).observe(frame)
+layout()
 mode.onclick=()=>{index=(index+1)%3;mode.textContent=['▦　九宫格','▦　细网格','＋　十字线'][index];$('#grid').style.setProperty('--cell',['33.33333%','16.66667%','50%'][index])}
 function show(state){
 for(const id of ['close','snap','flip'])$('#'+id).hidden=state!==1
@@ -69,7 +98,7 @@ if(window.DeviceOrientationEvent?.requestPermission)await DeviceOrientationEvent
 stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:front?'user':'environment'},width:{ideal:2560},height:{ideal:1920}}})
 video.srcObject=stream;show(1);note.hidden=true;await video.play()
 front=(stream.getVideoTracks()[0].getSettings().facingMode|| (front?'user':'environment'))==='user'
-video.style.transform=front?'scaleX(-1)':'none'
+alignVideo()
 level(null,'仅固定辅助线')
 }catch(e){stop();note.textContent=e.name==='NotAllowedError'?'请在浏览器设置中允许相机访问后重试':'无法打开相机，请用手机浏览器打开 HTTPS 页面，并检查相机是否可用'}
 finally{start.disabled=false}
@@ -81,10 +110,14 @@ $('#flip').onclick=()=>{stop();front=!front;openCamera()}
 $('#snap').onclick=()=>{
 if(video.readyState<2)return
 let w=video.videoWidth,h=video.videoHeight,r=video.clientWidth/video.clientHeight,c=document.createElement('canvas')
-c.width=Math.round(Math.min(w,h*r));c.height=Math.round(Math.min(h,w/r))
-let ctx=c.getContext('2d')
-if(front){ctx.translate(c.width,0);ctx.scale(-1,1)}
-ctx.drawImage(video,(w-c.width)/2,(h-c.height)/2,c.width,c.height,0,0,c.width,c.height)
+const cw=Math.round(Math.min(w,h*r)),ch=Math.round(Math.min(h,w/r))
+c.width=manual?ch:cw
+c.height=manual?cw:ch
+const ctx=c.getContext('2d')
+ctx.translate(c.width/2,c.height/2)
+if(front)ctx.scale(-1,1)
+if(manual)ctx.rotate(-Math.PI/2)
+ctx.drawImage(video,(w-cw)/2,(h-ch)/2,cw,ch,-cw/2,-ch/2,cw,ch)
 photo.src=save.href=c.toDataURL('image/jpeg',.96);save.download='平准-'+Date.now()+'.jpg';show(2)
 }
 $('#again').onclick=()=>show(1)

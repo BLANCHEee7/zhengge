@@ -341,7 +341,7 @@ el('save').onclick=async()=>{
  const status=document.getElementById('offline')
  if(!('serviceWorker' in navigator))return
  try{
-   await navigator.serviceWorker.register('./sw.js?v=5',{updateViaCache:'none'})
+   await navigator.serviceWorker.register('./sw.js?v=6',{updateViaCache:'none'})
    for(let i=0;i<60;i++){
      if(await caches.match(new URL('./smart.html',location.href).href,{cacheName:'zhengge-offline-v4'})){
        status.textContent='已可离线使用';return
