@@ -1,0 +1,92 @@
+<!doctype html><html lang=zh-CN><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><title>平准 · 辅助相机</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101214;color:white;font:15px system-ui;display:flex;flex-direction:column;height:100dvh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header,footer{width:min(100%,620px);margin:auto;display:flex;align-items:center;justify-content:space-between;padding:12px 5%}header{height:64px;padding:0 18px}b{font-size:20px;letter-spacing:3px}em{color:#bcf887;font-style:normal}button,a{cursor:pointer;font:inherit;color:white;background:#282b2e;border:none;padding:11px 16px;border-radius:30px;text-decoration:none}button:disabled{opacity:.4}main{position:relative;flex:1;overflow:hidden;width:min(100%,620px);margin:auto;background:#202932}
+video,svg,img,#grid,#overlay{position:absolute;width:100%;height:100%;object-fit:cover;inset:0}
+#grid{background:linear-gradient(90deg,#fff8 1px,transparent 1px),linear-gradient(#fff8 1px,transparent 1px);background-size:var(--cell,33.33333%) var(--cell,33.33333%);background-position:-1px -1px}
+#overlay{color:#ffda78;filter:drop-shadow(0 1px 2px #0009)}
+#axis,#moving{position:absolute;top:50%;left:50%;translate:-50% -50%;width:62%;height:2px;background:linear-gradient(to right,white 17%,transparent 17% 83%,white 83%)}
+#moving{width:39%;background:currentColor}
+#moving:before,#moving:after{content:"";position:absolute;left:50%;top:50%;translate:-50% -50%;height:86px;width:1px;background:currentColor}
+#moving:after{width:10px;height:10px;border:2px solid;border-radius:50%;background:#181b20}
+#status,#note{position:absolute;top:16px;left:50%;translate:-50%;background:#111b;padding:7px 14px;border-radius:24px;font-size:13px;white-space:nowrap}
+#note{top:auto;bottom:14px;white-space:normal;text-align:center;width:max-content;max-width:95%}
+footer{height:124px;justify-content:space-evenly;padding:0}#start,a{background:#bcf887;color:#122011;font-weight:bold;padding:16px 24px}#snap{width:66px;height:66px;background:white;outline:3px solid white;outline-offset:4px}#flip,#close{width:78px;padding:12px 0;font-size:14px}
+[hidden]{display:none!important}
+@media(orientation:landscape) and (max-height:600px){body,header,footer{flex-direction:row}header,footer{flex-direction:column;width:115px;height:100%;padding:14px 4px}main{max-width:none}#start,a{padding:12px}}
+</style>
+<header><b><em>⊹</em> 平准</b><a href="./smart.html" style="padding:8px;background:none;color:white;font-size:14px">照片校正</a><button id=mode>▦　九宫格</button></header>
+<main id=frame>
+<svg id=scene viewBox="0 0 600 800" preserveAspectRatio="xMidYMid slice">
+<defs><linearGradient id=s x2="0" y2="1"><stop stop-color="#537893"/><stop offset=".53" stop-color="#ffcca0"/><stop offset="1" stop-color="#385569"/></linearGradient></defs>
+<path fill="url(#s)" d="M0 0H600V800H0Z"/><circle cx="385" cy="294" r="52" fill="#fff3c8"/>
+<path fill="#937f83" d="M0 280L100 330 192 246 310 341 368 323 450 360 600 214V440H0"/>
+<path fill="#485968" d="M0 305L90 353 128 337 310 418 477 352 600 324V440H0"/>
+<path fill="#243d4b" d="M0 352L247 430 340 440H0M600 360L384 440H600"/>
+<path stroke="#ffe1b6" stroke-width="3" d="M340 455h88m-67 13h49m-73 14h65m-36 20h60m-88 28h54m-28 18h37"/>
+<path fill="#162e37" d="M0 540L197 610 256 655 452 710 600 685V800H0"/>
+</svg>
+<video muted playsinline autoplay hidden></video>
+<div id=grid></div><div id=overlay><div id=axis></div><div id=moving></div><div id=status>水平仪演示</div></div>
+<div id=note>示意画面 · 开启相机后实时取景</div><img hidden alt="拍摄结果">
+</main>
+<footer><button id=start>开启相机</button><button id=close hidden>关闭</button><button id=snap hidden aria-label="拍照"></button><button id=flip hidden>切换镜头</button><button id=again hidden>重拍</button><a hidden>保存照片</a></footer>
+<script>
+const $=s=>document.querySelector(s),video=$('video'),photo=$('img'),save=$('footer a'),mode=$('#mode'),start=$('#start'),note=$('#note'),statusBox=$('#status')
+let stream,front=false,index=0,timer
+mode.onclick=()=>{index=(index+1)%3;mode.textContent=['▦　九宫格','▦　细网格','＋　十字线'][index];$('#grid').style.setProperty('--cell',['33.33333%','16.66667%','50%'][index])}
+function show(state){
+for(const id of ['close','snap','flip'])$('#'+id).hidden=state!==1
+start.hidden=$('#scene').hidden=state!==0
+photo.hidden=save.hidden=$('#again').hidden=state!==2
+mode.hidden=$('#grid').hidden=$('#overlay').hidden=state===2
+video.hidden=state===0
+}
+function level(angle,label){
+let ok=angle!=null&&Math.abs(angle)<=.8
+$('#moving').style.transform='rotate('+(angle||0)+'deg)'
+$('#overlay').style.color=ok?'#bcff87':angle==null?'white':'#ffda78'
+statusBox.textContent=label||((ok?'已水平  ':'倾斜  ')+Math.abs(angle).toFixed(1)+'°')
+}
+function orient(e){
+if(!stream||e.beta==null||e.gamma==null)return
+const rad=Math.PI/180,b=e.beta*rad,x=Math.cos(b)*Math.sin(e.gamma*rad),y=Math.sin(b)
+clearTimeout(timer)
+if(Math.hypot(x,y)<.15)return level(null,'镜头接近垂直朝上或朝下')
+let angle=Math.atan2(x,y)/rad+(screen.orientation?.angle??window.orientation??0)
+angle=((angle+540)%180)-90
+angle=angle>=0?angle-90:angle+90
+level(front?-angle:angle)
+timer=setTimeout(()=>level(null,'仅固定辅助线'),2200)
+}
+function stop(){
+stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;clearTimeout(timer);show(0);level(null,'示意画面');note.hidden=false;note.textContent='相机已关闭'
+}
+async function openCamera(){
+start.disabled=true;note.textContent='请允许相机访问'
+try{
+if(window.DeviceOrientationEvent?.requestPermission)await DeviceOrientationEvent.requestPermission().catch(()=>{})
+stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:front?'user':'environment'},width:{ideal:2560},height:{ideal:1920}}})
+video.srcObject=stream;show(1);note.hidden=true;await video.play()
+front=(stream.getVideoTracks()[0].getSettings().facingMode|| (front?'user':'environment'))==='user'
+video.style.transform=front?'scaleX(-1)':'none'
+level(null,'仅固定辅助线')
+}catch(e){stop();note.textContent=e.name==='NotAllowedError'?'请在浏览器设置中允许相机访问后重试':'无法打开相机，请用手机浏览器打开 HTTPS 页面，并检查相机是否可用'}
+finally{start.disabled=false}
+}
+start.onclick=openCamera
+window.addEventListener('deviceorientation',orient)
+$('#close').onclick=stop
+$('#flip').onclick=()=>{stop();front=!front;openCamera()}
+$('#snap').onclick=()=>{
+if(video.readyState<2)return
+let w=video.videoWidth,h=video.videoHeight,r=video.clientWidth/video.clientHeight,c=document.createElement('canvas')
+c.width=Math.round(Math.min(w,h*r));c.height=Math.round(Math.min(h,w/r))
+let ctx=c.getContext('2d')
+if(front){ctx.translate(c.width,0);ctx.scale(-1,1)}
+ctx.drawImage(video,(w-c.width)/2,(h-c.height)/2,c.width,c.height,0,0,c.width,c.height)
+photo.src=save.href=c.toDataURL('image/jpeg',.96);save.download='平准-'+Date.now()+'.jpg';show(2)
+}
+$('#again').onclick=()=>show(1)
+window.addEventListener('pagehide',stop)
+</script></html>

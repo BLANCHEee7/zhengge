@@ -87,9 +87,10 @@ summary{min-height:47px;line-height:47px;color:var(--green);font-weight:600}
 <path d="M10 45h300M10 155h300M73 2v178M247 2v178" stroke="#067764" stroke-dasharray="4 4"/>
 <g stroke="#086858" stroke-width="3" stroke-linecap="round"><path d="M37 42V23h19m208 0h19v19M37 139v19h19m208 0h19v-19"/></g>
 </svg>
-<h1>拍完陈列，自动找平</h1>
-<p>选照片后自动判断场景，轻微校正。<br>随时可以换场景或手动微调。</p>
+<h1>拍陈列，横平竖直</h1>
+<p>拍照时用水平仪对齐货架。<br>已有照片也能自动找平、手动微调。</p>
 <button class="primary" id="choose">＋ 选择照片</button>
+<a href="./camera.html" style="display:block;margin:12px auto 0;max-width:390px;padding:14px;border:1px solid var(--green);border-radius:14px;color:var(--green);font-weight:600;text-decoration:none">辅助拍照</a>
 </section>
 <div id="loading" role="status" hidden>正在识别陈列场景…</div>
 <div id="error" role="alert" hidden></div>
@@ -340,7 +341,7 @@ el('save').onclick=async()=>{
  const status=document.getElementById('offline')
  if(!('serviceWorker' in navigator))return
  try{
-   await navigator.serviceWorker.register('./sw.js?v=4',{updateViaCache:'none'})
+   await navigator.serviceWorker.register('./sw.js?v=5',{updateViaCache:'none'})
    for(let i=0;i<60;i++){
      if(await caches.match(new URL('./smart.html',location.href).href,{cacheName:'zhengge-offline-v4'})){
        status.textContent='已可离线使用';return
